@@ -1,0 +1,56 @@
+#include <Wire.h>  
+#include <Servo.h> 
+
+// Pins
+const int BRUSH_MOTOR = 9;  
+const int VACUUM_RELAY = 8; 
+const int GAS_PIN = A0;     
+const int ULTRA_TRIG = 2, ULTRA_ECHO = 3;
+const int SERVO_PIN = 10;   
+
+Servo gripper;
+float safeGas = 10.0;  
+float safeDepth = 50.0; 
+
+void setup() {
+  pinMode(BRUSH_MOTOR, OUTPUT);
+  pinMode(VACUUM_RELAY, OUTPUT);
+  pinMode(GAS_PIN, INPUT);
+  pinMode(ULTRA_TRIG, OUTPUT);
+  pinMode(ULTRA_ECHO, INPUT);
+  gripper.attach(SERVO_PIN);
+  Serial.begin(9600);  // ESP32 comms
+}
+
+void loop() {
+  float gasPPM = analogRead(GAS_PIN) * 0.1;  // Calibrate to PPM
+  float depth = getUltrasonic();
+  
+  if (gasPPM > safeGas || depth > safeDepth) {
+    autoRetreat();  // Reverse motors
+    Serial.println("ALERT: Hazard detected!");
+    return;
+  }
+  
+  // Normal ops (app commands via Serial)
+  if (Serial.available()) {
+    char cmd = Serial.read();
+    if (cmd == 'B') analogWrite(BRUSH_MOTOR, 200); 
+    if (cmd == 'V') digitalWrite(VACUUM_RELAY, HIGH);
+    if (cmd == 'G') gripper.write(90);  // Grip
+  }
+  delay(100);
+}
+
+float getUltrasonic() {
+  digitalWrite(ULTRA_TRIG, LOW); delayMicroseconds(2);
+  digitalWrite(ULTRA_TRIG, HIGH); delayMicroseconds(10);
+  digitalWrite(ULTRA_TRIG, LOW);
+  return (pulseIn(ULTRA_ECHO, HIGH) * 0.034 / 2);
+}
+
+void autoRetreat() {
+  analogWrite(BRUSH_MOTOR, 0);
+  digitalWrite(VACUUM_RELAY, LOW);
+  // Add track reverse PWM here
+}
